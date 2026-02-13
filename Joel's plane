@@ -1,0 +1,110 @@
+public class PlaneEntity extends FlyingMob {
+
+    private int fuel = 1500;            // initial fuel (75 seconds)
+    private int shootCooldown = 0;      // cooldown between shots
+    private int life = 8640;            // lifespan like Elytra (432 seconds)
+
+    public PlaneEntity(EntityType<? extends FlyingMob> type, Level level) {
+        super(type, level);
+    }
+
+    @Override
+    public InteractionResult mobInteract(Player player, InteractionHand hand) {
+        player.startRiding(this);       // allows player to mount the plane
+        return InteractionResult.SUCCESS;
+    }
+
+    @Override
+    public void tick() {
+        super.tick();
+
+        // plane lifespan (like Elytra durability)
+        if (life > 0) {
+            life--;
+        } else {
+            this.discard();             // removes the plane when lifespan ends
+        }
+
+        // decrease shoot cooldown
+        if (shootCooldown > 0) {
+            shootCooldown--;
+        }
+
+        // if a player is riding
+        if (this.isVehicle() && this.getControllingPassenger() instanceof Player player) {
+
+            // copy player's rotation
+            this.setYRot(player.getYRot());
+            this.setXRot(player.getXRot());
+
+            // recharge fuel using coal
+            rechargeFuel(player);
+
+            if (fuel > 0) {
+                fuel--;
+
+                Vec3 look = player.getLookAngle();
+
+                // move forward in player's look direction
+                this.setDeltaMovement(
+                        look.x * 0.5,
+                        look.y * 0.5,
+                        look.z * 0.5
+                );
+
+            } else {
+                // no fuel, falls faster
+                this.setDeltaMovement(this.getDeltaMovement().add(0, -0.1, 0));
+            }
+
+            // shooting
+            if (player.isUsingItem() && shootCooldown == 0) {
+                shoot();
+                shootCooldown = 20;       // 1 second cooldown
+            }
+        }
+
+        // constant gravity
+        if (!this.onGround()) {
+            this.setDeltaMovement(this.getDeltaMovement().add(0, -0.03, 0));
+        }
+
+        // slow down a bit when touching the ground
+        if (this.onGround()) {
+            this.setDeltaMovement(this.getDeltaMovement().multiply(0.5, 1, 0.5));
+        }
+    }
+
+    // method to shoot projectiles
+    private void shoot() {
+        Vec3 look = this.getLookAngle();
+
+        SmallFireball bullet = new SmallFireball(
+                this.level(),
+                this,
+                look.x,
+                look.y,
+                look.z
+        );
+
+        bullet.setPos(this.getX(), this.getY() + 1, this.getZ());
+        this.level().addFreshEntity(bullet);
+    }
+
+    // method to recharge fuel using coal
+    private void rechargeFuel(Player player) {
+        if (player.getMainHandItem().is(Items.COAL)) {
+            fuel += 500;                // each coal adds 500 ticks (25 seconds)
+            if (fuel > 1500) {          // prevent exceeding max fuel
+                fuel = 1500;
+            }
+            player.getMainHandItem().shrink(1); // consume the coal
+        }
+    }
+
+    // prevent fall damage
+    @Override
+    public boolean causeFallDamage(float fallDistance, float damageMultiplier, DamageSource source) {
+        return false;
+    }
+}
